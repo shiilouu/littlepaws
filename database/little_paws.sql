@@ -88,10 +88,10 @@ INSERT INTO users (user_id, full_name, email, password, role) VALUES
  (5, 'Kaye Mallonga',     'kaye@littlepaws.test',  '$2y$10$ze/.4sL78EH5NCsyhHv6L./H087suGIs8KKe0sYfIMJEp/NpvxuxS', 'owner');
 
 INSERT INTO pets (pet_id, owner_id, name, species, breed, age, weight_kg, photo) VALUES
- (1, 2, 'Tofu',      'cat', 'Persian',            3, 5.00,  NULL),
- (2, 2, 'Maya',      'scat', 'Puspin',             2, 4.00,  NULL),
- (3, 2, 'Lia',       'cat', 'Siamese',            1, 3.00,  NULL),
- (4, 2, 'Summer',    'cat', 'Puspin',             4, 4.50,  NULL),
+ (1, 2, 'Tofu',      'cat', 'Siamese',            2, 4.50,  'uploads/pets/tofu.png'),
+ (2, 2, 'Maya',      'cat', 'Himalayan',         1, 4.60,  'uploads/pets/maya.png'),
+ (3, 2, 'Lia',       'cat', 'Siamese',            2, 3.50,  'uploads/pets/lia.png'),
+ (4, 2, 'Summer',    'cat', 'British Short Hair', 0.5, 1.50,  'uploads/pets/summer.png'),
  (5, 3, 'Toby',      'dog', 'Belgian Malinois',   1, 20.00, 'uploads/pets/toby.jpg'),
  (6, 3, 'Lyca',      'dog', 'Shih Tzu',           2, 6.00,  NULL),
  (7, 3, 'Kuku',      'dog', 'Beagle',             5, 11.00, NULL),
