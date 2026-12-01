@@ -5,22 +5,22 @@ USE little_paws;
 -- Pet owners and the clinic admin/vet (FR-01, FR-02)
 CREATE TABLE users (
   user_id    INT AUTO_INCREMENT PRIMARY KEY,
-  full_name  VARCHAR(100) NOT NULL,
-  email      VARCHAR(150) NOT NULL UNIQUE,
-  password   VARCHAR(255) NOT NULL,              -- hashed with password_hash()
-  role       ENUM('owner', 'admin') NOT NULL DEFAULT 'owner',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  full_name  VARCHAR(100),
+  email      VARCHAR(150) UNIQUE,
+  password   VARCHAR(255),              -- hashed with password_hash()
+  role       ENUM('owner', 'admin')   DEFAULT 'owner',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Pets of each owner (FR-03, FR-04)
 CREATE TABLE pets (
   pet_id     INT AUTO_INCREMENT PRIMARY KEY,
-  owner_id   INT NOT NULL,
-  name       VARCHAR(50) NOT NULL,
-  species    ENUM('dog', 'cat', 'other') NOT NULL,
+  owner_id   INT,
+  name       VARCHAR(50),
+  species    ENUM('dog', 'cat', 'other'),
   breed      VARCHAR(100) NULL,
   age        INT NULL,
-  weight_kg  DECIMAL(5,2) NULL,
+  weight_kg  DECIMAL(5,2),
   photo      VARCHAR(255) NULL,                  -- file path, not the image itself
   FOREIGN KEY (owner_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
@@ -28,22 +28,22 @@ CREATE TABLE pets (
 -- Vets; inactive vets stay for history but cannot be booked (FR-20)
 CREATE TABLE vets (
   vet_id          INT AUTO_INCREMENT PRIMARY KEY,
-  full_name       VARCHAR(100) NOT NULL,
-  specialization  VARCHAR(100) NULL,
-  is_active       BOOLEAN NOT NULL DEFAULT TRUE
+  full_name       VARCHAR(100),
+  specialization  VARCHAR(100),
+  is_active       BOOLEAN DEFAULT TRUE
 );
 
 -- Appointments (FR-05 to FR-08, FR-18, FR-19)
 CREATE TABLE appointments (
   appointment_id  INT AUTO_INCREMENT PRIMARY KEY,
-  pet_id          INT NOT NULL,
-  vet_id          INT NOT NULL,
-  appt_type       ENUM('checkup', 'vaccination', 'consultation', 'surgery') NOT NULL,
-  reason          VARCHAR(255) NOT NULL,
-  appt_date       DATE NOT NULL,
-  slot_time       TIME NOT NULL,
-  status          ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
-  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  pet_id          INT,
+  vet_id          INT,
+  appt_type       ENUM('checkup', 'vaccination', 'consultation', 'surgery')  ,
+  reason          VARCHAR(255),
+  appt_date       DATE,
+  slot_time       TIME,
+  status          ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled')   DEFAULT 'Pending',
+  created_at      DATETIME   DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (pet_id) REFERENCES pets(pet_id) ON DELETE CASCADE,
   FOREIGN KEY (vet_id) REFERENCES vets(vet_id)
 );
@@ -51,21 +51,21 @@ CREATE TABLE appointments (
 -- Visit record of an appointment (FR-09, FR-13)
 CREATE TABLE visit_records (
   record_id        INT AUTO_INCREMENT PRIMARY KEY,
-  appointment_id   INT NOT NULL UNIQUE,
-  diagnosis        TEXT NOT NULL,
+  appointment_id   INT UNIQUE,
+  diagnosis        TEXT,
   treatment        TEXT NULL,
   prescription     TEXT NULL,
   medicines_given  VARCHAR(255) NULL,
-  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at       DATETIME   DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (appointment_id) REFERENCES appointments(appointment_id) ON DELETE CASCADE
 );
 
 -- Vaccination tracker (FR-10)
 CREATE TABLE vaccinations (
   vaccination_id  INT AUTO_INCREMENT PRIMARY KEY,
-  pet_id          INT NOT NULL,
-  vaccine_name    VARCHAR(100) NOT NULL,
-  date_given      DATE NOT NULL,
+  pet_id          INT,
+  vaccine_name    VARCHAR(100),
+  date_given      DATE,
   next_due_date   DATE NULL,
   FOREIGN KEY (pet_id) REFERENCES pets(pet_id) ON DELETE CASCADE
 );
@@ -73,10 +73,10 @@ CREATE TABLE vaccinations (
 -- Medicines, vaccines and supplies (FR-11, FR-12)
 CREATE TABLE inventory_items (
   item_id          INT AUTO_INCREMENT PRIMARY KEY,
-  name             VARCHAR(100) NOT NULL,
-  category         ENUM('medicine', 'vaccine', 'supply') NOT NULL,
-  stock            INT UNSIGNED NOT NULL DEFAULT 0,   -- cannot go below zero
-  low_stock_level  INT UNSIGNED NOT NULL DEFAULT 10,
+  name             VARCHAR(100)  ,
+  category         ENUM('medicine', 'vaccine', 'supply')  ,
+  stock            INT UNSIGNED   DEFAULT 0,   -- cannot go below zero
+  low_stock_level  INT UNSIGNED   DEFAULT 10,
   expiry_date      DATE NULL
 );
 
@@ -89,7 +89,7 @@ INSERT INTO users (user_id, full_name, email, password, role) VALUES
 
 INSERT INTO pets (pet_id, owner_id, name, species, breed, age, weight_kg, photo) VALUES
  (1, 2, 'Tofu',      'cat', 'Persian',            3, 5.00,  NULL),
- (2, 2, 'Maya',      'cat', 'Puspin',             2, 4.00,  NULL),
+ (2, 2, 'Maya',      'scat', 'Puspin',             2, 4.00,  NULL),
  (3, 2, 'Lia',       'cat', 'Siamese',            1, 3.00,  NULL),
  (4, 2, 'Summer',    'cat', 'Puspin',             4, 4.50,  NULL),
  (5, 3, 'Toby',      'dog', 'Belgian Malinois',   1, 20.00, 'uploads/pets/toby.jpg'),
