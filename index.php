@@ -89,7 +89,7 @@ require __DIR__ . '/includes/header.php';
 
 <section id="records" class="container-xl pb-5">
   <div class="row g-5 align-items-center">
-    <div class="col-lg-5"><div class="lp-arch lp-tone-blue"><i class="bi bi-image fs-1" aria-hidden="true"></i><span class="small fw-medium">Dog photo</span></div></div>
+    <div class="lp-arch lp-tone-blue" style="overflow: hidden"><img src="assets/img/dogbw.png" alt="Dog at Little Paws" style="width: 100%; height: 100%; object-fit: cover"></div>
     <div class="col-lg-7">
       <h2 class="display-6 fw-semibold">Your pet's records, in one place</h2>
       <p class="text-secondary fs-5">See every visit and vaccine your pet has had at Little Paws, and when the next one is due.</p>

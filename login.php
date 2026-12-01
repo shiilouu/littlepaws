@@ -51,7 +51,7 @@ require __DIR__ . '/includes/header.php';
 ?>
 <div class="lp-auth">
   <div class="lp-auth-art">
-    <img class="lp-auth-photo" src="assets/img/hero-corgi.png" alt="Corgi licking its nose">
+    <img class="lp-auth-photo" src="assets/img/happy.png" alt="Corgi licking its nose">
     <a href="index.php" aria-label="Back to Little Paws home"><img src="assets/img/logo-white.png" alt="Little Paws" class="lp-logo"></a>
     <div>
       <h2 class="fw-semibold" style="font-size:2rem">Book, track and remember every visit.</h2>
