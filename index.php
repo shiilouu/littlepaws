@@ -109,8 +109,7 @@ require __DIR__ . '/includes/header.php';
   <div class="container-xl">
     <div class="row g-4">
       <div class="col-md-5"><img src="assets/img/logo-white.png" alt="Little Paws" class="lp-logo mb-3"><p class="small m-0">A web-based appointment reservation system for pet clinics.</p></div>
-      <div class="col-md-4"><h2 class="h6 text-white">Clinic hours</h2><p class="small m-0">[CLINIC DAYS AND HOURS]<br>[CLINIC ADDRESS]</p></div>
-      <div class="col-md-3"><h2 class="h6 text-white">Account</h2><a class="d-block small" href="login.php">Log in</a><a class="d-block small" href="login.php?tab=register">Create an account</a></div>
+<div class="col-md-4"><h2 class="h6 text-white">Clinic hours</h2> <p class="small m-0">Monday to Saturday, 9:00 AM to 5:00 PM<br>Closed on Sundays<br>Brgy. Sample, Biñan City, Laguna<br>0975 883 2589 · hello@littlepaws.com</p></div>      <div class="col-md-3"><h2 class="h6 text-white">Account</h2><a class="d-block small" href="login.php">Log in</a><a class="d-block small" href="login.php?tab=register">Create an account</a></div>
     </div>
   </div>
 </footer>
