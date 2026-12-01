@@ -44,12 +44,11 @@ require __DIR__ . '/includes/header.php';
     <a href="#services" class="fw-medium text-body">See all services <i class="bi bi-chevron-right small"></i></a>
   </div>
   <div class="lp-hero-cards">
-    <div class="lp-hero-card lp-side lp-tone-lavender"><i class="bi bi-image" aria-hidden="true"></i>Maya photo (cat)<span class="lp-name-tag">Maya</span></div>
+    <div class="lp-hero-card lp-side lp-tone-lavender"><img src="assets/img/cat.png"></div>
     <div class="lp-hero-card" style="background:#cfe2ff">
-      <img src="assets/img/hero-corgi.png" alt="Corgi licking its nose">
-            <span class="lp-confirm-tag"><span class="lp-avatar lp-avatar-sm lp-tone-mint"><i class="bi bi-check-lg"></i></span><span class="d-flex flex-column small text-secondary lh-sm">Booking confirmed<strong class="text-body">Tue, 10:00 AM</strong></span></span>
+      <img src="assets/img/vets.png" alt="Vets with a pet">
     </div>
-    <div class="lp-hero-card lp-side lp-tone-butter"><i class="bi bi-image" aria-hidden="true"></i>Tofu photo (cat)<span class="lp-name-tag">Tofu</span></div>
+    <div class="lp-hero-card lp-side lp-tone-butter"><img src="assets/img/dog.png"></div>
   </div>
 </section>
 
