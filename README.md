@@ -13,6 +13,7 @@ It runs on localhost (XAMPP). The computer only needs internet for the external 
 | Login | Email and password (hashed with `password_hash()`), or Google Sign-In |
 | External APIs | Google Sign-In, TheDogAPI and TheCatAPI, EmailJS (keys in `.env`) |
 | API testing | Postman (`docs/LittlePaws.postman_collection.json`) |
+| API documentation | OpenAPI / Swagger (`docs/openapi.yaml`, view at `docs/swagger.html`) |
 
 ---
 
@@ -32,11 +33,11 @@ If your MySQL has a password, change it in `includes/config.php`.
 
 | Role | Email | Password | Pets |
 |---|---|---|---|
-| Admin / Vet | admin@littlepaws.test | Admin123! | |
-| Owner: Shelo Resaba | shelo@littlepaws.test | Owner123! | Tofu, Maya, Lia, Summer (cats) |
-| Owner: Abbygael Almadin | abby@littlepaws.test | Owner123! | Toby, Lyca, Kuku (dogs) |
-| Owner: Chico-Sai Bas | chico@littlepaws.test | Owner123! | Nigs (cat) |
-| Owner: Kaye Mallonga | kaye@littlepaws.test | Owner123! | Jefferson (dog) |
+| Admin / Vet | littlepawsclinicph@gmail.com | Admin123! | |
+| Owner: Shelo Resaba | resabashelo@gmail.com | Owner123! | Tofu, Maya, Lia, Summer (cats) |
+| Owner: Abbygael Almadin | almadinabby@gmail.com | Owner123! | Toby, Lyca, Kuku (dogs) |
+| Owner: Chico-Sai Bas | baschicosci@gmail.com | Owner123! | Nigs (cat) |
+| Owner: Kaye Mallonga | krystalkayem@gmail.com | Owner123! | Jefferson (dog) |
 
 Sample appointments use dates relative to the day you import the SQL, so "today" and "tomorrow" always have data.
 Import the SQL again any time to reset everything.
@@ -74,7 +75,7 @@ little-paws/
 ├── owner/            Pet owner pages
 ├── admin/            Admin / vet pages
 ├── api/              REST API: index.php (router) and routes/ (one file per module)
-├── docs/             Postman collection for testing the REST API
+├── docs/             openapi.yaml (Swagger API docs), swagger.html, Postman collection
 ├── includes/
 │   ├── config.php    Database settings
 │   ├── env.php       Reads the API keys from .env
@@ -182,6 +183,10 @@ Reminders already sent are skipped, so clicking Send Reminder twice does not ema
 ### REST API (SRS 7.3)
 
 Base address on XAMPP: `http://localhost/<your folder>/api/v1`
+
+**API documentation (OpenAPI / Swagger):** open `http://localhost/littlepaws/docs/swagger.html`,
+or paste `docs/openapi.yaml` into editor.swagger.io. It lists all 30 endpoints with their FR, roles,
+request bodies and answers. Click **Authorize** and paste a token from Log in to use **Try it out**.
 
 1. Open Postman > Import > `docs/LittlePaws.postman_collection.json`.
 2. Set the `base_url` variable to your folder, for example `http://localhost/littlepaws/api/v1`.

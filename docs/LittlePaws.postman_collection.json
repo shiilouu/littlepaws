@@ -48,7 +48,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"shelo@littlepaws.test\",\n  \"password\": \"Owner123!\"\n}",
+              "raw": "{\n  \"email\": \"resabashelo@gmail.com\",\n  \"password\": \"Owner123!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -94,7 +94,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@littlepaws.test\",\n  \"password\": \"Admin123!\"\n}",
+              "raw": "{\n  \"email\": \"littlepawsclinicph@gmail.com\",\n  \"password\": \"Admin123!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
