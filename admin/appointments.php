@@ -8,13 +8,27 @@ $me = require_role('admin');
 
     if (is_post()) {
     check_csrf();
+    if (post('action') === 'cancel') {
+        $reason = posted_cancel_reason();
+        $a = row('SELECT a.*, p.name AS pet_name FROM appointments a JOIN pets p ON p.pet_id = a.pet_id WHERE appointment_id = ?', [(int) post('appointment_id')]);
+        if ($reason === '') {
+            flash('Please give a reason for cancelling.', 'danger');
+        } elseif ($a && cancel_appointment((int) $a['appointment_id'], 'admin', $reason)) {
+            flash($a['pet_name'] . '\'s appointment was cancelled. The owner sees the reason and can book again.' . email_note());
+        } else {
+            flash('This appointment can no longer be cancelled.', 'danger');
+        }
+        redirect($_SERVER['REQUEST_URI']);
+    }
     $a = row('SELECT a.*, p.name AS pet_name FROM appointments a JOIN pets p ON p.pet_id = a.pet_id WHERE appointment_id = ?', [(int) post('appointment_id')]);
     $new = post('status');
-    $allowed = ['Confirmed' => ['Pending'], 'Cancelled' => ['Pending', 'Confirmed'], 'Completed' => ['Confirmed']];
-    if ($a && isset($allowed[$new]) && in_array($a['status'], $allowed[$new], true)) {
-        q('UPDATE appointments SET status = ? WHERE appointment_id = ?', [$new, $a['appointment_id']]);
-        flash($a['pet_name'] . '\'s appointment is now ' . $new . '.');
-    } else {
+    try {
+        if (!$a) {
+            throw new ClinicError('Appointment not found.');
+        }
+        set_appointment_status((int) $a['appointment_id'], $new);
+        flash($a['pet_name'] . '\'s appointment is now ' . $new . '.' . email_note());
+    } catch (ClinicError $ex) {
         flash('This appointment cannot be changed to ' . $new . '.', 'danger');
     }
     redirect($_SERVER['REQUEST_URI']);
@@ -77,19 +91,22 @@ require __DIR__ . '/../includes/header.php';
         <td><strong class="fw-semibold"><?= e($a['pet_name']) ?></strong><br><small class="text-secondary"><?= e($a['owner_name']) ?></small></td>
         <td><?= e(ucfirst($a['appt_type'])) ?></td><td class="text-nowrap"><?= e($a['vet_name']) ?></td>
         <td class="text-secondary" style="max-width:220px"><?= e($a['reason']) ?></td>
-        <td><?= status_badge($a['status']) ?></td>
+        <td><?= status_badge($a['status']) ?><?= cancel_note($a, false) ?></td>
         <td><div class="d-flex flex-wrap gap-1">
           <?php
           $buttons = [];
-          if ($a['status'] === 'Pending') { $buttons = [['Confirmed', 'Confirm', 'btn-primary'], ['Cancelled', 'Cancel', 'btn-soft-danger']]; }
-          if ($a['status'] === 'Confirmed') { $buttons = [['Completed', 'Mark completed', 'btn-soft-success'], ['Cancelled', 'Cancel', 'btn-soft-danger']]; }
+          if ($a['status'] === 'Pending') { $buttons = [['Confirmed', 'Confirm', 'btn-primary']]; }
+          if ($a['status'] === 'Confirmed') { $buttons = [['Completed', 'Mark completed', 'btn-soft-success']]; }
           if ($a['status'] === 'Confirmed'): ?><a class="btn btn-sm btn-pill btn-navy" href="visit.php?id=<?= $a['appointment_id'] ?>">Record visit</a><?php endif;
           foreach ($buttons as [$new, $label, $class]): ?>
-            <form method="post" <?= $new === 'Cancelled' ? 'data-confirm="Cancel ' . e($a['pet_name']) . '\'s appointment on ' . fmt_short($a['appt_date']) . ', ' . fmt_time($a['slot_time']) . '?" data-confirm-yes="Yes, cancel it"' : '' ?>>
+            <form method="post">
               <?= csrf_field() ?><input type="hidden" name="appointment_id" value="<?= $a['appointment_id'] ?>"><input type="hidden" name="status" value="<?= $new ?>">
               <button type="submit" class="btn btn-sm btn-pill <?= $class ?>"><?= $label ?></button>
             </form>
           <?php endforeach;
+          if (in_array($a['status'], ['Pending', 'Confirmed'], true)): ?>
+            <button type="button" class="btn btn-sm btn-pill btn-soft-danger" data-cancel-id="<?= $a['appointment_id'] ?>" data-cancel-note="<?= e($a['pet_name'] . ' (' . $a['owner_name'] . ') with ' . $a['vet_name'] . ', ' . fmt_short($a['appt_date']) . ', ' . fmt_time($a['slot_time']) . '. The owner will see your reason.') ?>">Cancel</button>
+          <?php endif;
           if ($a['status'] === 'Completed'): ?><a class="btn btn-sm btn-pill btn-soft" href="visit.php?id=<?= $a['appointment_id'] ?>"><?= $a['has_record'] ? 'View record' : 'Add visit record' ?></a><?php endif; ?>
         </div></td>
       </tr>
@@ -97,4 +114,5 @@ require __DIR__ . '/../includes/header.php';
     <?php if (!$shown): ?><tr><td colspan="7" class="lp-empty"><i class="bi bi-calendar"></i>No appointments match.</td></tr><?php endif; ?>
   </tbody>
 </table></div></section>
+<?= cancel_modal(ADMIN_CANCEL_REASONS, 'Cancel this appointment?') ?>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

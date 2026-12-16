@@ -43,7 +43,7 @@ $active = $active ?? '';
 <?php elseif ($layout === 'admin'):
     $links = ['dashboard' => ['Dashboard', 'admin/dashboard.php', 'bi-grid'], 'appointments' => ['Appointments', 'admin/appointments.php', 'bi-calendar3'],
               'pets' => ['Pets and vaccines', 'admin/pets.php', 'bi-heart-pulse'], 'inventory' => ['Inventory', 'admin/inventory.php', 'bi-box-seam'],
-              'vets' => ['Vets', 'admin/vets.php', 'bi-people']];
+              'vets' => ['Vets', 'admin/vets.php', 'bi-people'], 'reminders' => ['Reminders', 'admin/reminders.php', 'bi-envelope']];
 ?>
 <div class="lp-admin">
   <div id="lp-sidebar">

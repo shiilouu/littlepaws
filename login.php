@@ -1,5 +1,6 @@
 <?php
-// Log in and create account (FR-01, FR-02). The role decides which screens open.
+// Log in and create account (FR-01, FR-02), by email and password or with Google Sign-In.
+// The role decides which screens open.
 $root = '';
 require __DIR__ . '/includes/init.php';
 
@@ -14,7 +15,22 @@ if (is_post()) {
     check_csrf();
     $tab = post('action') === 'register' ? 'register' : 'login';
 
-    if ($tab === 'login') {
+    // Google Sign-In: the button sends a Google ID token, which the back end checks with Google (SRS 7.2, API 1)
+    if (post('action') === 'google') {
+        try {
+            $result = google_account(google_verify(post('credential')));
+            $user = $result['user'];
+            session_regenerate_id(true);
+            $_SESSION['user'] = ['user_id' => (int) $user['user_id'], 'full_name' => $user['full_name'], 'email' => $user['email'], 'role' => $user['role']];
+            if ($result['created']) {
+                flash('Welcome to Little Paws! Add your first pet to start booking.');
+                redirect('owner/pets.php');
+            }
+            redirect(home_url($_SESSION['user']));
+        } catch (ClinicError $ex) {
+            $error = $ex->getMessage();
+        }
+    } elseif ($tab === 'login') {
         $user = row('SELECT * FROM users WHERE email = ?', [strtolower(post('email'))]);
         if ($user && password_verify($_POST['password'] ?? '', $user['password'])) {
             session_regenerate_id(true);
@@ -88,6 +104,23 @@ require __DIR__ . '/includes/header.php';
         </div>
         <button type="submit" class="btn btn-primary btn-pill w-100 py-3">Create account</button>
       </form>
+      <?php endif; ?>
+
+      <?php if (google_client_id() !== ''): ?>
+      <div class="d-flex align-items-center gap-3 my-4 text-secondary small"><hr class="flex-grow-1 m-0">or<hr class="flex-grow-1 m-0"></div>
+      <div id="g_id_onload" data-client_id="<?= e(google_client_id()) ?>" data-callback="lpGoogleSignIn" data-auto_prompt="false"></div>
+      <div class="d-flex justify-content-center"><div class="g_id_signin" data-type="standard" data-shape="pill" data-theme="outline" data-text="continue_with" data-size="large" data-width="400"></div></div>
+      <?php if ($tab === 'register'): ?><p class="small text-secondary text-center mt-2 mb-0">By continuing with Google, you agree to the data privacy notice above.</p><?php endif; ?>
+      <form method="post" id="google-form" class="d-none"><?= csrf_field() ?><input type="hidden" name="action" value="google"><input type="hidden" name="credential"></form>
+      <script>
+        // Google calls this after the owner picks an account; the token is checked on the server
+        function lpGoogleSignIn(response) {
+          var form = document.getElementById('google-form');
+          form.credential.value = response.credential;
+          form.submit();
+        }
+      </script>
+      <script src="https://accounts.google.com/gsi/client" async></script>
       <?php endif; ?>
     </div>
   </div>

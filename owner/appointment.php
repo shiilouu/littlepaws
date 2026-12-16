@@ -22,24 +22,22 @@ $error = '';
 if (is_post() && $open) {
     check_csrf();
     if (post('action') === 'cancel') {
-        q("UPDATE appointments SET status = 'Cancelled' WHERE appointment_id = ?", [$id]);
-        flash('Appointment cancelled.');
+        $reason = posted_cancel_reason();
+        if ($reason === '') {
+            flash('Please give a reason for cancelling.', 'danger');
+        } elseif (cancel_appointment($id, 'owner', $reason)) {
+            flash('Appointment cancelled. You can book again anytime.');
+        }
         redirect('appointment.php?id=' . $id);
     }
     if (post('action') === 'reschedule') {
-        $newDate = post('date');
-        $newSlot = post('slot_time');
-        $pdo->beginTransaction();
-        q('SELECT vet_id FROM vets WHERE vet_id = ? FOR UPDATE', [$a['vet_id']]);
-        if (!valid_date($newDate) || !in_array($newSlot, free_slots((int) $a['vet_id'], $newDate, $id), true)) {
-            $pdo->rollBack();
-            $error = 'Please pick a new date and a free time slot.';
-        } else {
+        try {
             // A rescheduled appointment goes back to Pending (FR-07)
-            q("UPDATE appointments SET appt_date = ?, slot_time = ?, status = 'Pending' WHERE appointment_id = ?", [$newDate, $newSlot . ':00', $id]);
-            $pdo->commit();
+            reschedule_appointment($id, post('date'), post('slot_time'));
             flash('Rescheduled. Your appointment is Pending until the clinic confirms it.');
             redirect('appointment.php?id=' . $id);
+        } catch (ClinicError $ex) {
+            $error = $ex->getMessage();
         }
     }
 }
@@ -77,13 +75,16 @@ require __DIR__ . '/../includes/header.php';
     <?php if ($open): ?>
       <div class="d-flex flex-wrap gap-2">
         <a href="?id=<?= $id ?>&date=<?= e($a['appt_date']) ?>#reschedule" class="btn btn-primary btn-pill"><i class="bi bi-calendar-event me-1"></i>Reschedule</a>
-        <form method="post" data-confirm="Cancel this appointment? The time slot will be given to other pet owners." data-confirm-yes="Yes, cancel it">
-          <?= csrf_field() ?><input type="hidden" name="action" value="cancel">
-          <button type="submit" class="btn btn-soft-danger btn-pill">Cancel appointment</button>
-        </form>
+        <button type="button" class="btn btn-soft-danger btn-pill" data-cancel-id="<?= $id ?>">Cancel appointment</button>
       </div>
+      <?= cancel_modal(OWNER_CANCEL_REASONS, 'Cancel this appointment?', 'The time slot will be given to other pet owners.', '?id=' . $id . '&date=' . $a['appt_date'] . '#reschedule') ?>
     <?php elseif ($a['status'] === 'Cancelled'): ?>
-      <a href="book.php?pet=<?= $a['pet_id'] ?>" class="btn btn-primary btn-pill">Book a new appointment</a>
+      <div class="alert <?= $a['cancelled_by'] === 'admin' ? 'alert-warning' : 'alert-secondary' ?> rounded-4">
+        <strong class="d-block"><?= $a['cancelled_by'] === 'admin' ? 'The clinic cancelled this appointment' : 'You cancelled this appointment' ?></strong>
+        <?= e($a['cancel_reason'] ?: 'No reason given.') ?>
+      </div>
+      <a href="<?= e(rebook_url($a)) ?>" class="btn btn-primary btn-pill"><i class="bi bi-arrow-repeat me-1"></i>Book again</a>
+      <span class="small text-secondary ms-2">Same pet, vet and reason. Just pick a new date and time.</span>
     <?php endif; ?>
   </div></div>
 
@@ -103,7 +104,9 @@ require __DIR__ . '/../includes/header.php';
             <div class="col-4"><input type="radio" class="btn-check" name="slot_time" id="ns<?= str_replace(':', '', $s) ?>" value="<?= $s ?>" required>
             <label class="lp-choice lp-choice-box" for="ns<?= str_replace(':', '', $s) ?>"><?= fmt_time($s) ?></label></div>
           <?php endforeach; ?>
-          <?php if (!$newSlots): ?><p class="small text-secondary m-0">No free slots on this date. Please pick another date.</p><?php endif; ?>
+          <?php if (!$newSlots): $away = vet_away((int) $a['vet_id'], $newDate); ?>
+            <p class="small <?= $away ? 'text-flag fw-semibold' : 'text-secondary' ?> m-0"><?= $away ? e($a['vet_name']) . ' is not available on this date' . ($away['reason'] ? ' (' . e($away['reason']) . ')' : '') . '. Please pick another date.' : 'No free slots on this date. Please pick another date.' ?></p>
+          <?php endif; ?>
         </div>
         <button type="submit" class="btn btn-primary btn-pill w-100 py-2">Save new time</button>
       </form>

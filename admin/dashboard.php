@@ -17,6 +17,7 @@ $vaccinesDue = rows(
       WHERE v.next_due_date BETWEEN ? AND ? ORDER BY v.next_due_date',
     [today(), date('Y-m-d', strtotime('+7 days'))]
 );
+$pendingEmails = (int) row("SELECT COUNT(*) AS n FROM email_logs WHERE status = 'pending'")['n'];
 $next = current(array_filter($today, fn ($a) => $a['status'] !== 'Completed')) ?: null;
 
 $title = 'Dashboard · Little Paws admin';
@@ -25,6 +26,9 @@ $active = 'dashboard';
 require __DIR__ . '/../includes/header.php';
 ?>
 <div class="mb-4"><span class="text-secondary"><?= fmt_date(today(), true) ?></span><h1 class="lp-page-title">Good day, <?= e($me['full_name']) ?></h1></div>
+<?php if ($pendingEmails): ?>
+  <div class="alert alert-warning rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2"><span><i class="bi bi-envelope-exclamation me-2"></i><?= $pendingEmails ?> email<?= $pendingEmails === 1 ? ' is' : 's are' ?> pending.</span><a href="reminders.php?status=pending" class="fw-semibold">Open Reminders</a></div>
+<?php endif; ?>
 <div class="row g-3 mb-4">
   <div class="col-md-4"><div class="lp-card"><span class="text-secondary">Today's appointments</span><div class="display-6 fw-semibold"><?= count($today) ?></div>
     <span class="small text-secondary"><?= $next ? 'Next: ' . fmt_time($next['slot_time']) . ' · ' . e($next['pet_name']) : 'No more visits today' ?></span></div></div>
@@ -53,7 +57,7 @@ require __DIR__ . '/../includes/header.php';
   </section></div>
   <div class="col-xl-5 d-flex flex-column gap-4">
     <section class="lp-card lp-card-lg">
-      <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="lp-section-title">Vaccines due in 7 days</h2><a href="pets.php" class="fw-semibold small">Pets and vaccines</a></div>
+      <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="lp-section-title">Vaccines due in 7 days</h2><a href="reminders.php" class="fw-semibold small">Send reminders</a></div>
       <div class="d-flex flex-column gap-2">
         <?php foreach ($vaccinesDue as $v): ?>
           <a href="pets.php?pet=<?= $v['pet_id'] ?>" class="d-flex justify-content-between gap-3 text-body"><span><span class="fw-medium"><?= e($v['pet_name']) ?></span> · <?= e($v['vaccine_name']) ?><br><small class="text-secondary"><?= e($v['owner_name']) ?></small></span>

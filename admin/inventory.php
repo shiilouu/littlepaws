@@ -22,14 +22,15 @@ if (is_post()) {
         redirect('inventory.php');
     }
 
-    if ($action === 'add_stock') {
-        $qty = (int) post('qty');
-        if ($qty < 1) {
-            flash('Please enter how many arrived (at least 1).', 'danger');
-        } else {
-            q('UPDATE inventory_items SET stock = stock + ? WHERE item_id = ?', [$qty, $id]);
-            $item = row('SELECT * FROM inventory_items WHERE item_id = ?', [$id]);
-            flash('Added ' . $qty . ' to ' . $item['name'] . '. Now ' . $item['stock'] . ' in stock.');
+    // Stock in (delivery) or out (sold without a visit, expired, damaged). Saved in stock_movements (FR-11).
+    if ($action === 'move_stock') {
+        $moves = ['delivery' => ['in', 'New delivery'], 'sold' => ['out', 'Sold without a visit'], 'expired' => ['out', 'Expired'], 'damaged' => ['out', 'Damaged or lost']];
+        [$direction, $why] = $moves[post('move')] ?? $moves['delivery'];
+        try {
+            $item = move_stock($id, $direction, (int) post('qty'), $why, null, $me['user_id']);
+            flash(($direction === 'in' ? 'Added ' : 'Removed ') . (int) post('qty') . ($direction === 'in' ? ' to ' : ' from ') . $item['name'] . '. Now ' . $item['stock'] . ' in stock.');
+        } catch (ClinicError $ex) {
+            flash($ex->getMessage(), 'danger');
         }
         redirect($_SERVER['REQUEST_URI']);
     }
@@ -45,12 +46,20 @@ if (is_post()) {
         $error = 'Please enter a valid expiry date.';
     } else {
         $values = [mb_substr($form['name'], 0, 100), $form['category'], (int) $form['stock'], (int) $form['low_stock_level'], $form['expiry_date'] ?: null];
+        // A changed stock count is saved in stock_movements as a correction, so the history stays complete
+        $before = $id ? (int) (row('SELECT stock FROM inventory_items WHERE item_id = ?', [$id])['stock'] ?? 0) : 0;
         if ($id) {
             q('UPDATE inventory_items SET name = ?, category = ?, stock = ?, low_stock_level = ?, expiry_date = ? WHERE item_id = ?', [...$values, $id]);
             flash('Item updated.');
         } else {
             q('INSERT INTO inventory_items (name, category, stock, low_stock_level, expiry_date) VALUES (?, ?, ?, ?, ?)', $values);
+            $id = (int) $pdo->lastInsertId();
             flash('Item added.');
+        }
+        $diff = (int) $form['stock'] - $before;
+        if ($diff !== 0) {
+            q('INSERT INTO stock_movements (item_id, direction, quantity, reason, created_by) VALUES (?, ?, ?, ?, ?)',
+              [$id, $diff > 0 ? 'in' : 'out', abs($diff), $before === 0 && !(int) post('item_id') ? 'Opening stock' : 'Stock count corrected', $me['user_id']]);
         }
         redirect('inventory.php');
     }
@@ -58,6 +67,11 @@ if (is_post()) {
 
 $cat = in_array($_GET['cat'] ?? '', ['medicine', 'vaccine', 'supply', 'attention'], true) ? $_GET['cat'] : '';
 $items = rows('SELECT * FROM inventory_items ORDER BY name');
+// Stock history of one item (FR-11)
+$historyItem = isset($_GET['history']) ? row('SELECT * FROM inventory_items WHERE item_id = ?', [(int) $_GET['history']]) : null;
+$history = $historyItem ? rows(
+    'SELECT m.*, u.full_name AS by_name FROM stock_movements m LEFT JOIN users u ON u.user_id = m.created_by
+      WHERE m.item_id = ? ORDER BY m.movement_id DESC LIMIT 50', [$historyItem['item_id']]) : [];
 $attention = count(array_filter($items, fn ($i) => item_flags($i)));
 $shown = array_filter($items, fn ($i) => $cat === '' || ($cat === 'attention' ? (bool) item_flags($i) : $i['category'] === $cat));
 
@@ -89,17 +103,21 @@ require __DIR__ . '/../includes/header.php';
   </div>
 </form>
 <section class="lp-card lp-card-lg"><div class="table-responsive"><table class="table lp-table">
-    <thead><tr><th>Item</th><th>Category</th><th>In stock</th><th>Low-stock level</th><th>Expiry</th><th>Add stock</th><th class="text-end">Actions</th></tr></thead>
+    <thead><tr><th>Item</th><th>Category</th><th>In stock</th><th>Low-stock level</th><th>Expiry</th><th>Stock in or out</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
       <?php foreach ($shown as $i): $flags = item_flags($i); ?>
         <tr class="<?= $flags ? 'lp-flag' : '' ?>">
           <td><span class="lp-item-name"><?= e($i['name']) ?></span><?= $flags ? '<br><small class="fw-semibold">' . e(implode(' · ', $flags)) . '</small>' : '' ?></td>
           <td><?= e(ucfirst($i['category'])) ?></td><td class="fw-semibold"><?= $i['stock'] ?></td><td><?= $i['low_stock_level'] ?></td>
           <td class="text-nowrap"><?= $i['expiry_date'] ? fmt_date($i['expiry_date']) : '—' ?></td>
-          <td><form method="post" class="d-flex gap-1" style="min-width:150px"><?= csrf_field() ?><input type="hidden" name="action" value="add_stock"><input type="hidden" name="item_id" value="<?= $i['item_id'] ?>">
-            <input type="number" min="1" class="form-control form-control-sm" name="qty" placeholder="Qty" aria-label="Quantity that arrived for <?= e($i['name']) ?>" required style="width:80px">
-            <button type="submit" class="btn btn-sm btn-primary btn-pill">Add</button></form></td>
+          <td><form method="post" class="d-flex gap-1" style="min-width:260px"><?= csrf_field() ?><input type="hidden" name="action" value="move_stock"><input type="hidden" name="item_id" value="<?= $i['item_id'] ?>">
+            <select class="form-select form-select-sm" name="move" aria-label="Kind of stock change for <?= e($i['name']) ?>" style="width:120px">
+              <option value="delivery">Delivery (+)</option><option value="sold">Sold (−)</option><option value="expired">Expired (−)</option><option value="damaged">Damaged (−)</option>
+            </select>
+            <input type="number" min="1" class="form-control form-control-sm" name="qty" placeholder="Qty" aria-label="Quantity for <?= e($i['name']) ?>" required style="width:70px">
+            <button type="submit" class="btn btn-sm btn-primary btn-pill">Save</button></form></td>
           <td class="text-end text-nowrap">
+            <a href="?history=<?= $i['item_id'] ?><?= $cat ? '&cat=' . $cat : '' ?>#history" class="btn btn-sm btn-soft btn-pill">History</a>
             <a href="?edit=<?= $i['item_id'] ?><?= $cat ? '&cat=' . $cat : '' ?>" class="btn btn-sm btn-soft btn-pill">Edit</a>
             <form method="post" class="d-inline" data-confirm="Delete <?= e($i['name']) ?>? This cannot be undone." data-confirm-yes="Delete item">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="<?= $i['item_id'] ?>">
@@ -110,4 +128,21 @@ require __DIR__ . '/../includes/header.php';
       <?php if (!$shown): ?><tr><td colspan="7" class="lp-empty"><i class="bi bi-box-seam"></i>No items here.</td></tr><?php endif; ?>
     </tbody>
   </table></div></section>
+<?php if ($historyItem): ?>
+<section class="lp-card lp-card-lg mt-4" id="history">
+  <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="lp-section-title">Stock history · <?= e($historyItem['name']) ?></h2><a href="inventory.php<?= $cat ? '?cat=' . $cat : '' ?>" class="small fw-semibold">Close</a></div>
+  <div class="table-responsive"><table class="table lp-table">
+    <thead><tr><th>Date</th><th>Change</th><th>Reason</th><th>By</th></tr></thead>
+    <tbody>
+      <?php foreach ($history as $m): ?>
+        <tr><td class="text-nowrap"><?= date('M j, Y g:i A', strtotime($m['created_at'])) ?></td>
+          <td class="fw-semibold <?= $m['direction'] === 'in' ? 'text-success' : 'text-flag' ?>"><?= $m['direction'] === 'in' ? '+' : '−' ?><?= $m['quantity'] ?></td>
+          <td><?= e($m['reason'] ?: '—') ?><?= $m['appointment_id'] ? ' · <a href="visit.php?id=' . $m['appointment_id'] . '">Open visit</a>' : '' ?></td>
+          <td><?= e($m['by_name'] ?: '—') ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$history): ?><tr><td colspan="4" class="lp-empty"><i class="bi bi-clock-history"></i>No stock changes yet.</td></tr><?php endif; ?>
+    </tbody>
+  </table></div>
+</section>
+<?php endif; ?>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

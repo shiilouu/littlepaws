@@ -1,12 +1,10 @@
 <?php
-// My pets: add, edit and delete (FR-03), breed suggestions for dogs and cats (FR-04)
+// My pets: add, edit and delete (FR-03).
+// Breed list and sample photo for dogs and cats come from TheDogAPI / TheCatAPI through
+// our own REST API (GET api/v1/breeds), with breed_cache as the backup (FR-04).
 $root = '../';
 require __DIR__ . '/../includes/init.php';
 $me = require_role('owner');
-
-const DOG_BREEDS = ['Aspin', 'Beagle', 'Chihuahua', 'Dachshund', 'French Bulldog', 'German Shepherd', 'Golden Retriever', 'Labrador Retriever',
-                    'Pembroke Welsh Corgi', 'Pomeranian', 'Poodle', 'Pug', 'Shih Tzu', 'Siberian Husky', 'Yorkshire Terrier'];
-const CAT_BREEDS = ['Puspin', 'Bengal', 'British Shorthair', 'Maine Coon', 'Persian', 'Ragdoll', 'Russian Blue', 'Scottish Fold', 'Siamese', 'Sphynx'];
 
 $findPet = fn (int $id) => row('SELECT * FROM pets WHERE pet_id = ? AND owner_id = ?', [$id, $me['user_id']]);
 $error = '';
@@ -54,6 +52,10 @@ if (is_post()) {
     } else {
         try {
             $photo = save_photo('photo');
+            // No upload: the owner may use the breed's sample photo from TheDogAPI / TheCatAPI (saved as a URL)
+            if ($photo === null && !empty($_POST['use_sample']) && is_breed_photo_url(post('sample_photo'))) {
+                $photo = mb_substr(post('sample_photo'), 0, 255);
+            }
         } catch (RuntimeException $ex) {
             $error = $ex->getMessage();
         }
@@ -91,7 +93,7 @@ require __DIR__ . '/../includes/header.php';
     <?php foreach ($pets as $p): ?>
       <div class="col-md-6"><div class="lp-card p-3 d-flex flex-column gap-3 h-100">
         <div class="lp-photo lp-tone-<?= $tones[$p['pet_id'] % 4] ?>">
-          <?php if ($p['photo']): ?><img src="<?= e('../' . $p['photo']) ?>" alt="<?= e($p['name']) ?>">
+          <?php if ($p['photo']): ?><img src="<?= e(photo_src($p['photo'])) ?>" alt="<?= e($p['name']) ?>">
           <?php else: ?><i class="bi bi-image" aria-hidden="true"></i>No photo yet<?php endif; ?>
         </div>
         <div class="px-2 d-flex flex-column gap-2 flex-grow-1">
@@ -129,16 +131,27 @@ require __DIR__ . '/../includes/header.php';
         <?php endforeach; ?>
       </div></fieldset>
       <div class="mb-3"><label class="form-label" for="breed">Breed</label>
-        <input class="form-control" id="breed" name="breed" value="<?= e($form['breed']) ?>" maxlength="100" list="<?= $form['species'] === 'dog' ? 'dog-breeds' : 'cat-breeds' ?>" placeholder="Pick from the list or type it">
-        <datalist id="dog-breeds"><?php foreach (DOG_BREEDS as $b): ?><option value="<?= $b ?>"><?php endforeach; ?></datalist>
-        <datalist id="cat-breeds"><?php foreach (CAT_BREEDS as $b): ?><option value="<?= $b ?>"><?php endforeach; ?></datalist></div>
+        <input class="form-control" id="breed" name="breed" value="<?= e($form['breed']) ?>" maxlength="100" list="breed-list" autocomplete="off" data-api="<?= e(base_url('api/v1/breeds')) ?>" placeholder="Pick from the list or type it">
+        <datalist id="breed-list"><?php foreach (in_array($form['species'], ['dog', 'cat'], true) ? rows('SELECT name FROM breed_cache WHERE species = ? ORDER BY name', [$form['species']]) : [] as $b): ?><option value="<?= e($b['name']) ?>"><?php endforeach; ?></datalist>
+        <small class="text-secondary d-block mt-1" id="breed-source">Breeds for dogs and cats come from TheDogAPI and TheCatAPI.</small>
+        <div class="lp-breed-sample mt-2 d-none" id="breed-sample">
+          <img src="" alt="" id="breed-sample-img">
+          <div class="small">
+            <strong class="d-block" id="breed-sample-name"></strong>
+            <span class="text-secondary d-block" id="breed-sample-info"></span>
+            <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="use_sample" name="use_sample" value="1">
+              <label class="form-check-label" for="use_sample">Use this sample photo if I don't upload one</label></div>
+          </div>
+          <input type="hidden" name="sample_photo" id="sample_photo" value="">
+        </div>
+      </div>
       <div class="row g-3 mb-3">
         <div class="col-6"><label class="form-label" for="age">Age (years)</label><input type="number" min="0" max="40" class="form-control" id="age" name="age" value="<?= e($form['age']) ?>" placeholder="0"></div>
         <div class="col-6"><label class="form-label" for="weight_kg">Weight (kg)</label><input type="number" min="0" max="150" step="0.1" class="form-control" id="weight_kg" name="weight_kg" value="<?= e($form['weight_kg'] !== '' && $form['weight_kg'] !== null ? (float) $form['weight_kg'] : '') ?>" placeholder="0.0"></div>
       </div>
       <label class="form-label" for="photo">Photo (optional, up to 3 MB)</label>
       <div class="d-flex gap-3 align-items-center mb-4">
-        <span class="lp-avatar lp-avatar-lg lp-tone-lavender" id="photo-preview"><?php if ($form['photo']): ?><img src="<?= e('../' . $form['photo']) ?>" alt=""><?php else: ?><i class="bi bi-camera"></i><?php endif; ?></span>
+        <span class="lp-avatar lp-avatar-lg lp-tone-lavender" id="photo-preview"><?php if ($form['photo']): ?><img src="<?= e(photo_src($form['photo'])) ?>" alt=""><?php else: ?><i class="bi bi-camera"></i><?php endif; ?></span>
         <input type="file" class="form-control" id="photo" name="photo" accept="image/jpeg,image/png,image/webp,image/gif" data-preview="#photo-preview">
       </div>
       <div class="d-flex gap-2">

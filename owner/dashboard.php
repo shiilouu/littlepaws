@@ -21,6 +21,22 @@ $isUpcoming = fn ($a) => $a['appt_date'] >= today() && in_array($a['status'], ['
 $upcoming = array_reverse(array_values(array_filter($appointments, $isUpcoming)));
 $next = $upcoming[0] ?? null;
 
+// Upcoming appointments the clinic cancelled, so the owner sees them and can book again
+$clinicCancelled = array_values(array_filter($appointments, fn ($a) => $a['status'] === 'Cancelled' && $a['cancelled_by'] === 'admin' && $a['appt_date'] >= today()));
+
+// Status line for each pet card: next booking, or the latest booking if it was cancelled
+$petStatus = [];
+foreach (array_reverse($appointments) as $a) {
+    if ($a['appt_date'] >= today() && in_array($a['status'], ['Pending', 'Confirmed'], true) && !isset($petStatus[$a['pet_id']])) {
+        $petStatus[$a['pet_id']] = ['next', $a];
+    }
+}
+foreach ($appointments as $a) {
+    if (!isset($petStatus[$a['pet_id']]) && $a['status'] === 'Cancelled' && $a['appt_date'] >= today()) {
+        $petStatus[$a['pet_id']] = ['cancelled', $a];
+    }
+}
+
 $filter = in_array($_GET['filter'] ?? '', ['upcoming', 'past'], true) ? $_GET['filter'] : 'all';
 $shown = array_filter($appointments, fn ($a) => $filter === 'all' || ($filter === 'upcoming') === $isUpcoming($a));
 
@@ -33,6 +49,15 @@ require __DIR__ . '/../includes/header.php';
   <div><h1 class="lp-page-title">Hi, <?= e(explode(' ', $me['full_name'])[0]) ?></h1><p class="text-secondary m-0">Here is what is coming up for your pets.</p></div>
   <a href="book.php" class="btn btn-primary btn-pill py-2"><i class="bi bi-plus-lg me-1"></i>Book appointment</a>
 </div>
+
+<?php foreach ($clinicCancelled as $c): ?>
+  <div class="alert alert-warning rounded-4 d-flex flex-wrap align-items-center gap-3">
+    <i class="bi bi-exclamation-triangle fs-4"></i>
+    <div class="flex-grow-1"><strong><?= e($c['pet_name']) ?>'s <?= e($c['appt_type']) ?> on <?= fmt_short($c['appt_date']) ?>, <?= fmt_time($c['slot_time']) ?> was cancelled by the clinic.</strong>
+      <div class="small"><?= e($c['cancel_reason'] ?: 'No reason given.') ?></div></div>
+    <a href="<?= e(rebook_url($c)) ?>" class="btn btn-sm btn-dark btn-pill"><i class="bi bi-arrow-repeat me-1"></i>Book again</a>
+  </div>
+<?php endforeach; ?>
 
 <div class="row g-3 mb-4">
   <div class="col-lg-8"><div class="lp-card lp-card-lg lp-card-blue h-100">
@@ -79,8 +104,8 @@ require __DIR__ . '/../includes/header.php';
       <?php foreach ($shown as $a): ?>
         <tr>
           <td class="fw-medium"><?= e($a['pet_name']) ?></td><td><?= e(ucfirst($a['appt_type'])) ?></td><td><?= e($a['vet_name']) ?></td>
-          <td><?= fmt_short($a['appt_date']) ?>, <?= fmt_time($a['slot_time']) ?></td><td><?= status_badge($a['status']) ?></td>
-          <td class="text-end"><a class="fw-medium" href="appointment.php?id=<?= $a['appointment_id'] ?>">View</a></td>
+          <td><?= fmt_short($a['appt_date']) ?>, <?= fmt_time($a['slot_time']) ?></td><td><?= status_badge($a['status']) ?><?= cancel_note($a, true) ?></td>
+          <td class="text-end text-nowrap"><?php if ($a['status'] === 'Cancelled'): ?><a class="fw-medium me-3" href="<?= e(rebook_url($a)) ?>">Book again</a><?php endif; ?><a class="fw-medium" href="appointment.php?id=<?= $a['appointment_id'] ?>">View</a></td>
         </tr>
       <?php endforeach; ?>
       <?php if (!$shown): ?><tr><td colspan="6" class="lp-empty"><i class="bi bi-calendar"></i>No appointments here yet.</td></tr><?php endif; ?>
@@ -93,7 +118,10 @@ require __DIR__ . '/../includes/header.php';
   <div class="row g-3">
     <?php foreach ($pets as $p): ?>
       <div class="col-sm-6 col-lg-3"><a href="records.php?pet=<?= $p['pet_id'] ?>" class="lp-card p-3 d-flex align-items-center gap-3 text-body h-100">
-        <?= pet_avatar($p) ?><span class="d-flex flex-column"><strong class="fs-5 fw-semibold"><?= e($p['name']) ?></strong><small class="text-secondary"><?= e(pet_meta($p)) ?></small></span></a></div>
+        <?= pet_avatar($p) ?><span class="d-flex flex-column"><strong class="fs-5 fw-semibold"><?= e($p['name']) ?></strong><small class="text-secondary"><?= e(pet_meta($p)) ?></small>
+          <?php if (isset($petStatus[$p['pet_id']])): [$kind, $s] = $petStatus[$p['pet_id']]; ?>
+            <small class="<?= $kind === 'cancelled' ? 'text-flag fw-semibold' : 'text-primary' ?> mt-1"><?= $kind === 'cancelled' ? 'Cancelled: ' : 'Next: ' ?><?= fmt_short($s['appt_date']) ?>, <?= fmt_time($s['slot_time']) ?></small>
+          <?php endif; ?></span></a></div>
     <?php endforeach; ?>
     <div class="col-sm-6 col-lg-3"><a href="pets.php?add=1" class="d-flex align-items-center justify-content-center gap-2 h-100 p-3 fw-semibold rounded-4" style="border:2px dashed #c9d6ec;min-height:88px"><i class="bi bi-plus-lg"></i>Add a pet</a></div>
   </div>

@@ -26,20 +26,16 @@ if (is_post()) {
         $error = 'Please pick a vet.';
     } elseif ($reason === '') {
         $error = 'Please enter the reason for the visit.';
+    } elseif ($slot === '') {
+        $error = 'Please pick a time slot.';
     } else {
-        // Lock this vet while checking the slot, so two owners cannot book the same slot at once
-        $pdo->beginTransaction();
-        q('SELECT vet_id FROM vets WHERE vet_id = ? FOR UPDATE', [$vetId]);
-        if (!in_array($slot, free_slots($vetId, $date), true)) {
-            $pdo->rollBack();
-            $error = $slot === '' ? 'Please pick a time slot.' : 'Sorry, that time slot was just taken. Please pick another one.';
-        } else {
-            q('INSERT INTO appointments (pet_id, vet_id, appt_type, reason, appt_date, slot_time) VALUES (?, ?, ?, ?, ?, ?)',
-              [$petId, $vetId, $type, mb_substr($reason, 0, 255), $date, $slot . ':00']);
-            $id = (int) $pdo->lastInsertId();
-            $pdo->commit();
-            flash('Booked! Your appointment is Pending until the clinic confirms it.');
+        try {
+            // Checks the slot, saves the booking and emails the owner through EmailJS (FR-05, FR-06, FR-14)
+            $id = book_appointment($petId, $vetId, $type, $reason, $date, $slot);
+            flash('Booked! Your appointment is Pending until the clinic confirms it.' . (last_email_status() === 'sent' ? ' We emailed the details to ' . $me['email'] . '.' : ''));
             redirect('appointment.php?id=' . $id);
+        } catch (ClinicError $ex) {
+            $error = $ex->getMessage();
         }
     }
 }
@@ -92,7 +88,9 @@ require __DIR__ . '/../includes/header.php';
         <div class="col-6 col-sm-4 col-md-3"><input type="radio" class="btn-check" name="slot_time" id="slot<?= str_replace(':', '', $s) ?>" value="<?= $s ?>" <?= $s === $slot ? 'checked' : '' ?> required>
         <label class="lp-choice lp-choice-box" for="slot<?= str_replace(':', '', $s) ?>"><?= fmt_time($s) ?></label></div>
       <?php endforeach; ?>
-      <?php if (!$slots): ?><p class="text-secondary small m-0">No free slots on this date. Please pick another date or vet.</p><?php endif; ?>
+      <?php if (!$slots): $away = $vetId ? vet_away($vetId, $date) : null; ?>
+        <p class="small <?= $away ? 'text-flag fw-semibold' : 'text-secondary' ?> m-0"><?= $away ? e($vet['full_name']) . ' is not available on this date' . ($away['reason'] ? ' (' . e($away['reason']) . ')' : '') . '. Please pick another date or vet.' : 'No free slots on this date. Please pick another date or vet.' ?></p>
+      <?php endif; ?>
     </div><p class="small text-secondary mt-2 mb-0">Only free slots are shown. Each slot holds one appointment.</p></fieldset>
 
     <div><label class="lp-step-title d-block" for="reason">6. Reason for visit</label>

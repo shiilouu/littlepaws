@@ -30,6 +30,7 @@ require __DIR__ . '/../includes/header.php';
     <?= pet_avatar($pet, 'lg') ?>
     <div class="flex-grow-1"><h2 class="h3 m-0"><?= e($pet['name']) ?></h2><span class="text-secondary"><?= e(pet_meta($pet)) ?></span></div>
   </div>
+  <section class="lp-card lp-card-lg mb-4"><h2 class="lp-section-title mb-3">Appointments</h2><?= appointment_history((int) $pet['pet_id'], true) ?></section>
   <div class="row g-4">
     <div class="col-lg-7"><section class="lp-card lp-card-lg h-100"><h2 class="lp-section-title mb-3">Visit history</h2><?= visit_history((int) $pet['pet_id']) ?></section></div>
     <div class="col-lg-5"><section class="lp-card lp-card-lg h-100"><h2 class="lp-section-title mb-3">Vaccination tracker</h2><?= vaccine_list((int) $pet['pet_id']) ?>

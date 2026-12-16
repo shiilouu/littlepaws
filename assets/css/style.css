@@ -227,3 +227,13 @@ h1, h2, h3, .h1, .h2, .h3 { font-weight: 600; letter-spacing: -0.3px; }
 .btn-check:checked + .lp-choice-vet { background: var(--lp-tint); border-color: var(--lp-primary); color: var(--lp-navy); }
 .btn-check:focus-visible + .lp-choice { box-shadow: 0 0 0 3px rgba(20, 95, 196, .3); }
 .lp-choice { cursor: pointer; }
+
+/* Breed sample photo from TheDogAPI / TheCatAPI (Add Pet form) */
+.lp-breed-sample { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border-radius: 16px; background: #f6f8fc; }
+.lp-breed-sample img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; flex-shrink: 0; background: #e6ecf6; font-size: 0; }
+
+/* Email status labels (Reminders page) */
+.lp-mail { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+.lp-mail-sent { background: #e3f6ec; color: #1d7a4a; }
+.lp-mail-pending { background: #fff4d6; color: #8a6100; }
+.lp-mail-failed { background: #fde7e7; color: #b42318; }

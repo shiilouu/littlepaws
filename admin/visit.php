@@ -25,9 +25,12 @@ if (is_post()) {
     $action = post('action');
 
     if ($action === 'status' && in_array(post('status'), ['Confirmed', 'Completed'], true)) {
-        $from = post('status') === 'Confirmed' ? 'Pending' : 'Confirmed';
-        q('UPDATE appointments SET status = ? WHERE appointment_id = ? AND status = ?', [post('status'), $id, $from]);
-        flash('Appointment is now ' . post('status') . '.');
+        try {
+            set_appointment_status($id, post('status'));
+            flash('Appointment is now ' . post('status') . '.' . email_note());
+        } catch (ClinicError $ex) {
+            flash($ex->getMessage(), 'danger');
+        }
         redirect('visit.php?id=' . $id);
     }
 
@@ -40,45 +43,21 @@ if (is_post()) {
     }
 
     if ($action === 'visit' && !$record && in_array($a['status'], ['Confirmed', 'Completed'], true)) {
-        $diagnosis = post('diagnosis');
         // Medicines: item_id[] and qty[] rows from the form; the same item twice is added together
         $wanted = [];
         foreach ((array) ($_POST['item_id'] ?? []) as $i => $itemId) {
             $itemId = (int) $itemId;
-            $qty = (int) ($_POST['qty'][$i] ?? 0);
             if ($itemId > 0) {
-                $wanted[$itemId] = ($wanted[$itemId] ?? 0) + max($qty, 0);
+                $wanted[$itemId] = ($wanted[$itemId] ?? 0) + max((int) ($_POST['qty'][$i] ?? 0), 0);
             }
         }
-        if ($diagnosis === '') {
-            $error = 'Please enter the diagnosis.';
-        } elseif (in_array(0, $wanted, true)) {
-            $error = 'Please enter a quantity of at least 1 for each medicine.';
-        } else {
-            $pdo->beginTransaction();
-            $given = [];
-            foreach ($wanted as $itemId => $qty) {
-                $item = row('SELECT * FROM inventory_items WHERE item_id = ? FOR UPDATE', [$itemId]);
-                if (!$item || (int) $item['stock'] < $qty) {
-                    $error = 'Not enough stock for ' . ($item['name'] ?? 'an item') . ': only ' . ($item['stock'] ?? 0) . ' left.';
-                    break;
-                }
-                // Deduct from stock (FR-13). Stock never goes below zero.
-                q('UPDATE inventory_items SET stock = stock - ? WHERE item_id = ?', [$qty, $itemId]);
-                $given[] = $item['name'] . ' x ' . $qty;
-            }
-            if ($error) {
-                $pdo->rollBack();
-            } else {
-                q('INSERT INTO visit_records (appointment_id, diagnosis, treatment, prescription, medicines_given) VALUES (?, ?, ?, ?, ?)',
-                  [$id, $diagnosis, post('treatment') ?: null, post('prescription') ?: null, $given ? mb_substr(implode(', ', $given), 0, 255) : null]);
-                if (!empty($_POST['mark_completed']) && $a['status'] === 'Confirmed') {
-                    q("UPDATE appointments SET status = 'Completed' WHERE appointment_id = ?", [$id]);
-                }
-                $pdo->commit();
-                flash('Visit record saved.');
-                redirect('visit.php?id=' . $id);
-            }
+        try {
+            // Deducts the medicines from stock and saves them in stock_movements (FR-13)
+            record_visit($id, post('diagnosis'), post('treatment'), post('prescription'), $wanted, !empty($_POST['mark_completed']), $me['user_id']);
+            flash('Visit record saved.');
+            redirect('visit.php?id=' . $id);
+        } catch (ClinicError $ex) {
+            $error = $ex->getMessage();
         }
     }
 }

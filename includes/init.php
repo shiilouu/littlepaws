@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/config.php';
+require __DIR__ . '/env.php';
 date_default_timezone_set(APP_TIMEZONE);
 session_start();
 
@@ -10,6 +11,10 @@ session_start();
 const SLOTS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
 const APPT_TYPES = ['checkup', 'vaccination', 'consultation', 'surgery'];
 const NEAR_EXPIRY_DAYS = 30;   // items expiring within 30 days are shown in red
+
+// Choices in the cancel dialog. "Other" lets the user type their own reason.
+const OWNER_CANCEL_REASONS = ['Schedule conflict', 'My pet is feeling better', 'Booked by mistake', 'Other'];
+const ADMIN_CANCEL_REASONS = ['Vet is not available', 'Clinic is closed on this date', 'Owner asked to cancel', 'Other'];
 
 // ---------- Database ----------
 
@@ -20,7 +25,13 @@ try {
     ]);
     $pdo->exec("SET time_zone = '" . date('P') . "'");
 } catch (PDOException $e) {
-    exit('Cannot connect to the database. Check includes/config.php and make sure MySQL is running.');
+    $message = 'Cannot connect to the database. Check includes/config.php and make sure MySQL is running.';
+    if (defined('LP_API')) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        exit(json_encode(['error' => ['status' => 500, 'message' => $message]]));
+    }
+    exit($message);
 }
 
 /** Runs a query with ? placeholders and returns the statement. */
@@ -174,15 +185,21 @@ function pet_avatar(array $p, string $size = ''): string
     $tones = ['blue', 'lavender', 'butter', 'mint'];
     $class = 'lp-avatar lp-tone-' . $tones[$p['pet_id'] % 4] . ($size ? " lp-avatar-$size" : '');
     if (!empty($p['photo'])) {
-        return '<span class="' . $class . '"><img src="' . e(base_url($p['photo'])) . '" alt=""></span>';
+        return '<span class="' . $class . '"><img src="' . e(photo_src($p['photo'])) . '" alt=""></span>';
     }
     return '<span class="' . $class . '">' . e(strtoupper(substr($p['name'], 0, 1))) . '</span>';
 }
 
-/** Free slots of a vet on a date. Booked slots and past times today are left out (FR-06). */
+/** The vet's unavailable period that covers this date, or null when the vet is in. */
+function vet_away(int $vetId, string $date): ?array
+{
+    return row('SELECT * FROM vet_unavailability WHERE vet_id = ? AND ? BETWEEN start_date AND end_date LIMIT 1', [$vetId, $date]);
+}
+
+/** Free slots of a vet on a date. Booked slots, past times today and the vet's days off are left out (FR-06). */
 function free_slots(int $vetId, string $date, int $ignoreAppointment = 0): array
 {
-    if ($date < today()) {
+    if ($date < today() || vet_away($vetId, $date)) {
         return [];
     }
     $taken = array_column(rows(
@@ -239,6 +256,61 @@ function save_photo(string $field): ?string
         throw new RuntimeException('The photo must be a JPG, PNG, WEBP or GIF image.');
     }
     $name = 'pet_' . bin2hex(random_bytes(8)) . '.' . $types[$mime];
-    move_uploaded_file($file['tmp_name'], __DIR__ . '/../uploads/pets/' . $name);
+    if (!move_uploaded_file($file['tmp_name'], __DIR__ . '/../uploads/pets/' . $name)) {
+        throw new RuntimeException('The photo could not be saved. Make the uploads/pets folder writable (see README).');
+    }
     return 'uploads/pets/' . $name;
 }
+
+// ---------- Cancelling ----------
+
+/** Reason picked in the cancel dialog: the chosen option, or the typed text for "Other". */
+function posted_cancel_reason(): string
+{
+    $choice = post('cancel_reason');
+    $other = post('cancel_other');
+    if ($choice === 'Other' || $choice === '') {
+        return mb_substr($other, 0, 255);
+    }
+    return mb_substr($other !== '' ? "$choice: $other" : $choice, 0, 255);
+}
+
+/** Line shown under a Cancelled status: who cancelled and why. */
+function cancel_note(array $a, bool $forOwner): string
+{
+    if ($a['status'] !== 'Cancelled') {
+        return '';
+    }
+    $who = $a['cancelled_by'] === 'admin' ? ($forOwner ? 'Cancelled by the clinic' : 'Cancelled by clinic') : ($forOwner ? 'You cancelled' : 'Cancelled by owner');
+    return '<small class="d-block text-secondary mt-1">' . $who . ($a['cancel_reason'] ? ': ' . e($a['cancel_reason']) : '') . '</small>';
+}
+
+/** Link to the booking page with the same pet, vet, type and reason filled in. */
+function rebook_url(array $a, string $prefix = ''): string
+{
+    return $prefix . 'book.php?' . http_build_query(['pet' => $a['pet_id'], 'vet' => $a['vet_id'], 'type' => $a['appt_type'], 'reason' => $a['reason']]);
+}
+
+/** Cancel dialog (Bootstrap modal). Buttons with data-cancel-id open it. */
+function cancel_modal(array $reasons, string $title, string $note = '', ?string $rescheduleUrl = null): string
+{
+    $options = '';
+    foreach ($reasons as $r) {
+        $options .= '<option value="' . e($r) . '">' . e($r) . '</option>';
+    }
+    return '<div class="modal fade" id="cancel-modal" tabindex="-1" aria-labelledby="cancel-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered">'
+        . '<form method="post" class="modal-content rounded-5 border-0">' . csrf_field()
+        . '<input type="hidden" name="action" value="cancel"><input type="hidden" name="appointment_id" id="cancel-id" value="">'
+        . '<div class="modal-header border-0 px-4 pt-4"><h2 class="modal-title fs-5" id="cancel-title">' . e($title) . '</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>'
+        . '<div class="modal-body px-4">' . ($note ? '<p class="text-secondary small" id="cancel-note">' . e($note) . '</p>' : '<p class="text-secondary small" id="cancel-note"></p>')
+        . '<label class="form-label" for="cancel_reason">Reason for cancelling</label><select class="form-select mb-3" id="cancel_reason" name="cancel_reason" required>' . $options . '</select>'
+        . '<label class="form-label" for="cancel_other">Details <span class="text-secondary fw-normal">(required for "Other")</span></label>'
+        . '<textarea class="form-control" id="cancel_other" name="cancel_other" rows="2" maxlength="200" placeholder="Add a short note"></textarea>'
+        . ($rescheduleUrl ? '<div class="alert alert-primary rounded-4 small mt-3 mb-0">Just need a different time? <a href="' . e($rescheduleUrl) . '" class="fw-semibold">Reschedule instead</a> and keep your booking.</div>' : '')
+        . '</div><div class="modal-footer border-0 px-4 pb-4"><button type="button" class="btn btn-light btn-pill" data-bs-dismiss="modal">Go back</button>'
+        . '<button type="submit" class="btn btn-danger btn-pill px-4">Cancel appointment</button></div></form></div></div>';
+}
+
+// External APIs (Google Sign-In, TheDogAPI / TheCatAPI, EmailJS) and the shared clinic actions
+require __DIR__ . '/services.php';
+require __DIR__ . '/clinic.php';

@@ -58,16 +58,32 @@ function vaccine_form(int $petId): string
 /** Saves the vaccine form. Returns an error message, or '' when saved. */
 function save_vaccine(int $petId): string
 {
-    $name = post('vaccine_name');
-    $given = post('date_given');
-    $next = post('next_due_date');
-    if ($name === '' || !valid_date($given) || $given > today()) {
-        return 'Please enter the vaccine name and a valid date given (not in the future).';
+    return add_vaccine($petId, post('vaccine_name'), post('date_given'), post('next_due_date'));
+}
+
+/** All appointments of a pet, newest first, with the cancel reason for cancelled ones. */
+function appointment_history(int $petId, bool $forOwner): string
+{
+    $list = rows(
+        'SELECT a.*, v.full_name AS vet_name FROM appointments a JOIN vets v ON v.vet_id = a.vet_id
+          WHERE a.pet_id = ? ORDER BY a.appt_date DESC, a.slot_time DESC',
+        [$petId]
+    );
+    if (!$list) {
+        return '<div class="lp-empty"><i class="bi bi-calendar"></i>No appointments yet.</div>';
     }
-    if ($next !== '' && (!valid_date($next) || $next <= $given)) {
-        return 'Next due date must be after the date given.';
+    $html = '<div class="table-responsive"><table class="table lp-table"><thead><tr><th>Date and time</th><th>Type</th><th>Vet</th><th>Status</th><th></th></tr></thead><tbody>';
+    foreach ($list as $a) {
+        if ($forOwner) {
+            $action = $a['status'] === 'Cancelled'
+                ? '<a class="btn btn-sm btn-soft btn-pill text-nowrap" href="' . e(rebook_url($a)) . '"><i class="bi bi-arrow-repeat me-1"></i>Book again</a>'
+                : '<a class="fw-medium" href="appointment.php?id=' . $a['appointment_id'] . '">View</a>';
+        } else {
+            $action = '<a class="fw-medium" href="visit.php?id=' . $a['appointment_id'] . '">Open</a>';
+        }
+        $html .= '<tr><td class="text-nowrap">' . fmt_short($a['appt_date']) . '<br><small class="text-secondary">' . fmt_time($a['slot_time']) . '</small></td>'
+            . '<td>' . e(ucfirst($a['appt_type'])) . '</td><td class="text-nowrap">' . e($a['vet_name']) . '</td>'
+            . '<td>' . status_badge($a['status']) . cancel_note($a, $forOwner) . '</td><td class="text-end">' . $action . '</td></tr>';
     }
-    q('INSERT INTO vaccinations (pet_id, vaccine_name, date_given, next_due_date) VALUES (?, ?, ?, ?)',
-      [$petId, mb_substr($name, 0, 100), $given, $next !== '' ? $next : null]);
-    return '';
+    return $html . '</tbody></table></div>';
 }

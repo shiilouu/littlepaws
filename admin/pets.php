@@ -48,6 +48,7 @@ require __DIR__ . '/../includes/header.php';
       <div class="lp-card lp-card-lg d-flex flex-wrap align-items-center gap-3 mb-4"><?= pet_avatar($pet, 'lg') ?>
         <div><h2 class="h3 m-0"><?= e($pet['name']) ?></h2><span class="text-secondary"><?= e(pet_meta($pet)) ?> · Owner: <?= e($pet['owner_name']) ?></span></div></div>
       <?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
+      <section class="lp-card lp-card-lg mb-4"><h2 class="lp-section-title mb-3">Appointments</h2><?= appointment_history((int) $pet['pet_id'], false) ?></section>
       <div class="row g-4">
         <div class="col-xl-6"><section class="lp-card lp-card-lg h-100"><h2 class="lp-section-title mb-3">Vaccination tracker</h2><?= vaccine_list((int) $pet['pet_id']) ?><?= vaccine_form((int) $pet['pet_id']) ?></section></div>
         <div class="col-xl-6"><section class="lp-card lp-card-lg h-100"><h2 class="lp-section-title mb-3">Visit history</h2><?= visit_history((int) $pet['pet_id']) ?></section></div>
