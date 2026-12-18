@@ -1,0 +1,4 @@
+# Keep the .env file (API keys) private, even if someone types its address
+<Files ".env">
+  Require all denied
+</Files>

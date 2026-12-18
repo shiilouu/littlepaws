@@ -1,0 +1,6 @@
+# Sends every /api/v1/... address to index.php (needs mod_rewrite, which XAMPP has on)
+RewriteEngine On
+# Pass the "Authorization: Bearer <token>" header on to PHP
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [QSA,L]

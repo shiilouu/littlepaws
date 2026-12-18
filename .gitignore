@@ -1,0 +1,5 @@
+# API keys stay on each computer, never on GitHub
+.env
+
+# Photos uploaded through the site (the sample photos stay in Git)
+uploads/pets/pet_*

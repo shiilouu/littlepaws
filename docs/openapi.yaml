@@ -1,0 +1,1695 @@
+# Little Paws REST API documentation (OpenAPI 3.0). Open it in editor.swagger.io, or docs/swagger.html.
+openapi: 3.0.3
+info:
+  title: Little Paws Veterinary Clinic REST API
+  version: 1.0.0
+  description: 'Own REST API of the Little Paws appointment reservation system (SRS Section 7.3).
+
+
+    - All paths start with /api/v1, use plural nouns and return JSON.
+
+    - Log in with POST /auth/login (or /auth/google), then send the token as `Authorization: Bearer <token>`. Tokens last
+    7 days.
+
+    - Errors always use one format: `{"error": {"status": 409, "message": "..."}}`.
+
+    - External APIs used by the back end (SRS 7.2): Google Sign-In, TheDogAPI / TheCatAPI, EmailJS.
+
+
+    BSIT 3-1, PUP Biñan.'
+servers:
+- url: http://localhost/littlepaws/api/v1
+  description: XAMPP (localhost)
+tags:
+- name: Auth
+  description: Accounts and login (FR-01, FR-02)
+- name: Pets
+  description: Pets and breeds from TheDogAPI / TheCatAPI (FR-03, FR-04)
+- name: Vets
+  description: Vets and free time slots (FR-05, FR-06, FR-20)
+- name: Appointments
+  description: Booking, reschedule, cancel and status (FR-05 to FR-08, FR-14, FR-18, FR-19)
+- name: Records
+  description: Visit records and vaccinations (FR-09, FR-10, FR-13, FR-17)
+- name: Inventory
+  description: Inventory and stock history (FR-11 to FR-13)
+- name: Reminders and dashboard
+  description: EmailJS reminders and the admin dashboard (FR-15, FR-16, FR-21)
+security:
+- bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Create a pet owner account
+      description: '**FR-01** · Allowed: anyone'
+      responses:
+        '201':
+          description: Account created; returns a login token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - full_name
+              - email
+              - password
+              - privacy_consent
+              properties:
+                full_name:
+                  type: string
+                  example: Juan Dela Cruz
+                email:
+                  type: string
+                  format: email
+                  example: juan@example.com
+                password:
+                  type: string
+                  minLength: 8
+                  example: Password123
+                privacy_consent:
+                  type: boolean
+                  example: true
+      security: []
+  /auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Log in with email and password
+      description: 'The role in the answer decides which screens open (owner or admin).
+
+
+        **FR-02** · Allowed: anyone'
+      responses:
+        '200':
+          description: Login token and role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+            example:
+              email: resabashelo@gmail.com
+              password: Owner123!
+      security: []
+  /auth/google:
+    post:
+      tags:
+      - Auth
+      summary: Log in with Google Sign-In
+      description: 'Send the ID token from the "Sign in with Google" button. The back end checks it with Google (audience
+        = GOOGLE_CLIENT_ID).
+
+
+        **FR-01, FR-02** · Allowed: anyone'
+      responses:
+        '200':
+          description: 'Existing account: login token'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '201':
+          description: 'New owner account created: login token'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: 503 Google Sign-In is not set up or Google cannot be reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id_token
+              properties:
+                id_token:
+                  type: string
+      security: []
+  /pets:
+    get:
+      tags:
+      - Pets
+      summary: List pets
+      description: '**FR-03** · Allowed: owner (own pets), admin (all pets)'
+      responses:
+        '200':
+          description: Pets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Pet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Pets
+      summary: Add a pet
+      description: 'JSON, or multipart/form-data with a "photo" file (JPG, PNG or WEBP, up to 2 MB).
+
+
+        **FR-03** · Allowed: owner'
+      responses:
+        '201':
+          description: Pet added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Pet'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetInput'
+          multipart/form-data:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PetInput'
+              - type: object
+                properties:
+                  photo:
+                    type: string
+                    format: binary
+  /pets/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    put:
+      tags:
+      - Pets
+      summary: Edit a pet
+      description: 'Send only the fields to change. For a new photo file, send multipart POST with _method=PUT.
+
+
+        **FR-03** · Allowed: owner (own pets)'
+      responses:
+        '200':
+          description: Pet updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Pet'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetInput'
+            example:
+              weight_kg: 5.2
+    delete:
+      tags:
+      - Pets
+      summary: Delete a pet
+      description: '**FR-03** · Allowed: owner (own pets)'
+      responses:
+        '200':
+          description: Deleted, with its appointments and records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /breeds:
+    get:
+      tags:
+      - Pets
+      summary: Breed list and sample photo (TheDogAPI / TheCatAPI)
+      description: 'Without breed_id: the breed list. With breed_id: one breed with its sample photo (asked from the API once,
+        then saved).
+
+
+        **FR-04** · Allowed: owner, admin'
+      responses:
+        '200':
+          description: Breeds. Aspin and Puspin are always first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Breed'
+                  meta:
+                    type: object
+                    properties:
+                      species:
+                        type: string
+                      source:
+                        type: string
+                        enum:
+                        - api
+                        - cache
+                        description: '"api" when just fetched; "cache" when taken from breed_cache (saved for 7 days, also
+                          used when the API is down)'
+                      count:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      parameters:
+      - name: species
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - dog
+          - cat
+      - name: breed_id
+        in: query
+        required: false
+        schema:
+          type: integer
+        description: breed_id from the list
+  /vets:
+    get:
+      tags:
+      - Vets
+      summary: List vets
+      description: '**FR-05, FR-20** · Allowed: owner (active vets), admin (all vets with email)'
+      responses:
+        '200':
+          description: Vets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Vet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Vets
+      summary: Add a vet
+      description: '**FR-20** · Allowed: admin'
+      responses:
+        '201':
+          description: Vet added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Vet'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/VetInput'
+              - required:
+                - full_name
+  /vets/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    put:
+      tags:
+      - Vets
+      summary: Edit or deactivate a vet
+      description: 'Inactive vets (is_active: false) stay in history but cannot be booked.
+
+
+        **FR-20** · Allowed: admin'
+      responses:
+        '200':
+          description: Vet updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Vet'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VetInput'
+            example:
+              is_active: false
+  /vets/{id}/slots:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    get:
+      tags:
+      - Vets
+      summary: Free time slots of a vet on a date
+      description: '**FR-05, FR-06** · Allowed: owner, admin'
+      responses:
+        '200':
+          description: Only free slots are listed; taken slots, past times and the vet's days off are left out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Slots'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+        example: '2026-12-30'
+  /appointments:
+    get:
+      tags:
+      - Appointments
+      summary: List appointments
+      description: '**FR-08, FR-18** · Allowed: owner (own pets), admin (all)'
+      responses:
+        '200':
+          description: Appointments, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Appointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - Pending
+          - Confirmed
+          - Completed
+          - Cancelled
+      - name: date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: vet_id
+        in: query
+        schema:
+          type: integer
+    post:
+      tags:
+      - Appointments
+      summary: Book an appointment
+      description: 'Returns 409 when the slot is already taken (the vet is locked while the slot is checked).
+
+
+        **FR-05, FR-06, FR-14** · Allowed: owner (own pets)'
+      responses:
+        '201':
+          description: Booked as Pending; the EmailJS booking email was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentReply'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - pet_id
+              - vet_id
+              - appt_type
+              - reason
+              - appt_date
+              - slot_time
+              properties:
+                pet_id:
+                  type: integer
+                vet_id:
+                  type: integer
+                appt_type:
+                  type: string
+                  enum:
+                  - checkup
+                  - vaccination
+                  - consultation
+                  - surgery
+                reason:
+                  type: string
+                  maxLength: 255
+                appt_date:
+                  type: string
+                  format: date
+                slot_time:
+                  type: string
+                  enum:
+                  - 09:00
+                  - '10:00'
+                  - '11:00'
+                  - '13:00'
+                  - '14:00'
+                  - '15:00'
+                  - '16:00'
+            example:
+              pet_id: 1
+              vet_id: 1
+              appt_type: checkup
+              reason: Yearly checkup
+              appt_date: '2026-12-30'
+              slot_time: '13:00'
+  /appointments/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    get:
+      tags:
+      - Appointments
+      summary: View one appointment and its visit record
+      description: '**FR-18** · Allowed: owner (own), admin'
+      responses:
+        '200':
+          description: Appointment
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/Appointment'
+                    - type: object
+                      properties:
+                        visit_record:
+                          allOf:
+                          - $ref: '#/components/schemas/VisitRecord'
+                          nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Appointments
+      summary: Reschedule an appointment
+      description: '**FR-07, FR-14** · Allowed: owner (own)'
+      responses:
+        '200':
+          description: Moved; status returns to Pending and the owner is emailed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentReply'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - appt_date
+              - slot_time
+              properties:
+                appt_date:
+                  type: string
+                  format: date
+                slot_time:
+                  type: string
+                  enum:
+                  - 09:00
+                  - '10:00'
+                  - '11:00'
+                  - '13:00'
+                  - '14:00'
+                  - '15:00'
+                  - '16:00'
+            example:
+              appt_date: '2026-12-30'
+              slot_time: '14:00'
+  /appointments/{id}/status:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    patch:
+      tags:
+      - Appointments
+      summary: Confirm, complete or cancel an appointment
+      description: 'Allowed: Pending to Confirmed, Confirmed to Completed, Pending or Confirmed to Cancelled. cancel_reason
+        is required when cancelling.
+
+
+        **FR-07, FR-08, FR-14, FR-19** · Allowed: admin (Confirmed, Completed, Cancelled), owner (Cancelled, own only)'
+      responses:
+        '200':
+          description: Status changed; Confirmed and Cancelled email the owner with the vet in CC
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentReply'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - Confirmed
+                  - Completed
+                  - Cancelled
+                cancel_reason:
+                  type: string
+                  example: Schedule conflict
+            example:
+              status: Cancelled
+              cancel_reason: Schedule conflict
+  /appointments/{id}/visit-records:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    post:
+      tags:
+      - Records
+      summary: Save the visit record
+      description: 'Only for Confirmed or Completed appointments. One record per appointment (409 for a second one). Fails
+        with 400 if a medicine does not have enough stock.
+
+
+        **FR-09, FR-13** · Allowed: admin'
+      responses:
+        '201':
+          description: Saved; medicines were deducted from stock and saved in stock_movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisitRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - diagnosis
+              properties:
+                diagnosis:
+                  type: string
+                treatment:
+                  type: string
+                prescription:
+                  type: string
+                medicines:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - item_id
+                    - quantity
+                    properties:
+                      item_id:
+                        type: integer
+                      quantity:
+                        type: integer
+                        minimum: 1
+                mark_completed:
+                  type: boolean
+                  default: true
+            example:
+              diagnosis: Mild infection
+              treatment: Antibiotics
+              prescription: Amoxicillin 2x a day for 5 days
+              medicines:
+              - item_id: 1
+                quantity: 2
+              mark_completed: true
+  /pets/{id}/visit-records:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    get:
+      tags:
+      - Records
+      summary: Visit history of a pet
+      description: '**FR-09, FR-17** · Allowed: owner (own pets), admin'
+      responses:
+        '200':
+          description: Visit records, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisitRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /pets/{id}/vaccinations:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    get:
+      tags:
+      - Records
+      summary: Vaccination tracker of a pet
+      description: '**FR-10, FR-17** · Allowed: owner (own pets), admin'
+      responses:
+        '200':
+          description: Vaccines with their due status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Vaccination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Records
+      summary: Add a vaccine
+      description: '**FR-10** · Allowed: admin'
+      responses:
+        '201':
+          description: Vaccine saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Vaccination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - vaccine_name
+              - date_given
+              properties:
+                vaccine_name:
+                  type: string
+                date_given:
+                  type: string
+                  format: date
+                  description: Today or earlier
+                next_due_date:
+                  type: string
+                  format: date
+                  description: After date_given
+            example:
+              vaccine_name: Anti-rabies
+              date_given: '2026-12-16'
+              next_due_date: '2027-12-16'
+  /inventory-items:
+    get:
+      tags:
+      - Inventory
+      summary: List inventory items with low-stock and near-expiry flags
+      description: '**FR-11, FR-12** · Allowed: admin'
+      responses:
+        '200':
+          description: Items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InventoryItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      parameters:
+      - name: category
+        in: query
+        schema:
+          type: string
+          enum:
+          - medicine
+          - vaccine
+          - supply
+      - name: attention
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 1
+        description: 1 = only items with a flag
+    post:
+      tags:
+      - Inventory
+      summary: Add an item
+      description: '**FR-11** · Allowed: admin'
+      responses:
+        '201':
+          description: Item added; its opening stock is saved in stock_movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InventoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/InventoryInput'
+              - required:
+                - name
+                - category
+  /inventory-items/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    put:
+      tags:
+      - Inventory
+      summary: Edit an item
+      description: '**FR-11** · Allowed: admin'
+      responses:
+        '200':
+          description: Item updated; a changed stock count is saved in stock_movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InventoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryInput'
+            example:
+              low_stock_level: 15
+    delete:
+      tags:
+      - Inventory
+      summary: Delete an item
+      description: '**FR-11** · Allowed: admin'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /stock-movements:
+    get:
+      tags:
+      - Inventory
+      summary: Stock history of an item
+      description: '**FR-11** · Allowed: admin'
+      responses:
+        '200':
+          description: Movements, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      parameters:
+      - name: item_id
+        in: query
+        required: true
+        schema:
+          type: integer
+        example: 1
+    post:
+      tags:
+      - Inventory
+      summary: Stock in or out
+      description: '"in" when supplies arrive; "out" for a sale without a visit or an expired item. Stock never goes below
+        zero (400).
+
+
+        **FR-11, FR-13** · Allowed: admin'
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockMovement'
+                  item:
+                    $ref: '#/components/schemas/InventoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - item_id
+              - direction
+              - quantity
+              properties:
+                item_id:
+                  type: integer
+                direction:
+                  type: string
+                  enum:
+                  - in
+                  - out
+                quantity:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+            example:
+              item_id: 7
+              direction: in
+              quantity: 100
+              reason: New delivery
+  /reminders/appointments:
+    post:
+      tags:
+      - Reminders and dashboard
+      summary: 'Send Reminder: tomorrow''s appointments'
+      description: '**FR-15** · Allowed: admin'
+      responses:
+        '200':
+          description: Emails all of tomorrow's Confirmed appointments through EmailJS (vet in CC). Already reminded ones
+            are skipped.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReminderResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reminders/vaccinations:
+    post:
+      tags:
+      - Reminders and dashboard
+      summary: 'Send Reminder: vaccines due in 7 days'
+      description: '**FR-16** · Allowed: admin'
+      responses:
+        '200':
+          description: Emails owners of vaccines due in the next 7 days through EmailJS. Already reminded ones are skipped.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReminderResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /dashboard:
+    get:
+      tags:
+      - Reminders and dashboard
+      summary: Admin dashboard
+      description: '**FR-21** · Allowed: admin'
+      responses:
+        '200':
+          description: Today's appointments, Pending bookings and low-stock items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Dashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token from POST /auth/login
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            status:
+              type: integer
+              example: 409
+            message:
+              type: string
+              example: Sorry, that time slot was just taken. Please pick another one.
+            details:
+              type: object
+              description: Extra info, e.g. the missing fields
+              example:
+                missing:
+                - reason
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Mochi was deleted.
+    User:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          example: 2
+        full_name:
+          type: string
+          example: Shelo Resaba
+        email:
+          type: string
+          format: email
+          example: resabashelo@gmail.com
+        role:
+          type: string
+          enum:
+          - owner
+          - admin
+    Token:
+      type: object
+      properties:
+        token:
+          type: string
+          description: 'Send as "Authorization: Bearer <token>". Lasts 7 days.'
+          example: a72b494f1e3dee11c3568a3a6f6eee8d905e30a6f2549469fc7cc66b9e7d03ef
+        token_type:
+          type: string
+          example: Bearer
+        expires_at:
+          type: string
+          example: '2026-12-23 21:29:22'
+        user:
+          $ref: '#/components/schemas/User'
+        new_account:
+          type: boolean
+          description: 'Google Sign-In only: true when the account was just created'
+    Pet:
+      type: object
+      properties:
+        pet_id:
+          type: integer
+          example: 1
+        owner_id:
+          type: integer
+          example: 2
+        owner_name:
+          type: string
+          nullable: true
+          example: Shelo Resaba
+        name:
+          type: string
+          example: Tofu
+        species:
+          type: string
+          enum:
+          - dog
+          - cat
+          - other
+        breed:
+          type: string
+          nullable: true
+          example: Siamese
+        age:
+          type: integer
+          nullable: true
+          example: 2
+        weight_kg:
+          type: number
+          nullable: true
+          example: 4.5
+        photo:
+          type: string
+          nullable: true
+          description: Uploaded file path, or a TheDogAPI/TheCatAPI sample photo URL
+          example: uploads/pets/tofu.png
+    PetInput:
+      type: object
+      required:
+      - name
+      - species
+      properties:
+        name:
+          type: string
+          maxLength: 50
+          example: Mochi
+        species:
+          type: string
+          enum:
+          - dog
+          - cat
+          - other
+        breed:
+          type: string
+          maxLength: 100
+          example: Beagle
+        age:
+          type: integer
+          minimum: 0
+          maximum: 40
+          example: 2
+        weight_kg:
+          type: number
+          minimum: 0
+          maximum: 150
+          example: 9.5
+        photo_url:
+          type: string
+          description: Optional sample photo link from TheDogAPI or TheCatAPI (https only)
+    Breed:
+      type: object
+      properties:
+        breed_id:
+          type: integer
+          nullable: true
+          description: ID in breed_cache; null for Aspin and Puspin
+          example: 129
+        name:
+          type: string
+          example: Affenpinscher
+        temperament:
+          type: string
+          nullable: true
+          example: Confident, alert, playful, loyal, courageous
+        life_span:
+          type: string
+          nullable: true
+          example: 12-15
+        image_url:
+          type: string
+          nullable: true
+    Vet:
+      type: object
+      properties:
+        vet_id:
+          type: integer
+          example: 1
+        full_name:
+          type: string
+          example: Dr. Liza Ramos
+        specialization:
+          type: string
+          nullable: true
+          example: General practice
+        is_active:
+          type: boolean
+        email:
+          type: string
+          nullable: true
+          description: Admin only. Copied (CC) on appointment emails.
+    VetInput:
+      type: object
+      properties:
+        full_name:
+          type: string
+          example: Dr. Ana Cruz
+        specialization:
+          type: string
+          example: Dermatology
+        email:
+          type: string
+          format: email
+        is_active:
+          type: boolean
+          example: true
+    Slots:
+      type: object
+      properties:
+        vet_id:
+          type: integer
+        date:
+          type: string
+          format: date
+        free_slots:
+          type: array
+          items:
+            type: string
+            enum:
+            - 09:00
+            - '10:00'
+            - '11:00'
+            - '13:00'
+            - '14:00'
+            - '15:00'
+            - '16:00'
+          example:
+          - '11:00'
+          - '13:00'
+          - '14:00'
+        vet_away:
+          type: object
+          nullable: true
+          description: Set when the vet is on leave on this date
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+            reason:
+              type: string
+              example: Seminar
+    Appointment:
+      type: object
+      properties:
+        appointment_id:
+          type: integer
+          example: 12
+        pet_id:
+          type: integer
+          example: 1
+        pet_name:
+          type: string
+          example: Tofu
+        owner_name:
+          type: string
+          example: Shelo Resaba
+        vet_id:
+          type: integer
+          example: 1
+        vet_name:
+          type: string
+          example: Dr. Liza Ramos
+        appt_type:
+          type: string
+          enum:
+          - checkup
+          - vaccination
+          - consultation
+          - surgery
+        reason:
+          type: string
+          example: Yearly checkup
+        appt_date:
+          type: string
+          format: date
+          example: '2026-12-30'
+        slot_time:
+          type: string
+          enum:
+          - 09:00
+          - '10:00'
+          - '11:00'
+          - '13:00'
+          - '14:00'
+          - '15:00'
+          - '16:00'
+          example: '13:00'
+        status:
+          type: string
+          enum:
+          - Pending
+          - Confirmed
+          - Completed
+          - Cancelled
+        cancel_reason:
+          type: string
+          nullable: true
+        cancelled_by:
+          type: string
+          nullable: true
+          enum:
+          - owner
+          - admin
+          - null
+        created_at:
+          type: string
+    AppointmentReply:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Appointment'
+        email:
+          type: string
+          enum:
+          - sent
+          - pending
+          - failed
+          description: Result of the EmailJS email sent by this action. "pending" means it will be retried.
+    VisitRecord:
+      type: object
+      properties:
+        record_id:
+          type: integer
+        appointment_id:
+          type: integer
+        appt_date:
+          type: string
+          nullable: true
+        appt_type:
+          type: string
+          nullable: true
+        vet_name:
+          type: string
+          nullable: true
+        diagnosis:
+          type: string
+          example: Mild infection
+        treatment:
+          type: string
+          nullable: true
+        prescription:
+          type: string
+          nullable: true
+        medicines_given:
+          type: string
+          nullable: true
+          example: Amoxicillin 250 mg x 2
+        created_at:
+          type: string
+    Vaccination:
+      type: object
+      properties:
+        vaccination_id:
+          type: integer
+        pet_id:
+          type: integer
+        vaccine_name:
+          type: string
+          example: Anti-rabies
+        date_given:
+          type: string
+          format: date
+        next_due_date:
+          type: string
+          format: date
+          nullable: true
+        due_status:
+          type: string
+          enum:
+          - Overdue
+          - Due soon
+          - Up to date
+          - No next dose
+    InventoryItem:
+      type: object
+      properties:
+        item_id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Amoxicillin 250 mg
+        category:
+          type: string
+          enum:
+          - medicine
+          - vaccine
+          - supply
+        stock:
+          type: integer
+          minimum: 0
+          example: 40
+        low_stock_level:
+          type: integer
+          example: 10
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        low_stock:
+          type: boolean
+        near_expiry:
+          type: boolean
+          description: Expires within 30 days or already expired
+        flags:
+          type: array
+          items:
+            type: string
+            enum:
+            - Low stock
+            - Expires soon
+            - Expired
+    InventoryInput:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Gauze pads
+        category:
+          type: string
+          enum:
+          - medicine
+          - vaccine
+          - supply
+        stock:
+          type: integer
+          minimum: 0
+          example: 50
+        low_stock_level:
+          type: integer
+          minimum: 0
+          example: 10
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+    StockMovement:
+      type: object
+      properties:
+        movement_id:
+          type: integer
+        item_id:
+          type: integer
+        direction:
+          type: string
+          enum:
+          - in
+          - out
+        quantity:
+          type: integer
+          example: 100
+        reason:
+          type: string
+          nullable: true
+          example: New delivery
+        appointment_id:
+          type: integer
+          nullable: true
+          description: Set when the medicine was given during a visit
+        created_at:
+          type: string
+    ReminderResult:
+      type: object
+      properties:
+        sent:
+          type: integer
+          example: 2
+        pending:
+          type: integer
+          example: 0
+        skipped:
+          type: integer
+          description: Already reminded, so not emailed again
+          example: 1
+        for_date:
+          type: string
+          format: date
+          description: 'Appointment reminders: tomorrow'
+        until:
+          type: string
+          format: date
+          description: 'Vaccine reminders: 7 days from today'
+    Dashboard:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        todays_appointments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Appointment'
+        pending_bookings:
+          type: integer
+          example: 4
+        low_stock_items:
+          type: integer
+          example: 1
+        near_expiry_items:
+          type: integer
+          example: 1
+        pending_emails:
+          type: integer
+          example: 0
+  responses:
+    BadRequest:
+      description: 400 Invalid input, such as a missing field, a past date or not enough stock
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 401 Not logged in, or wrong email or password
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 403 The logged-in role is not allowed to do this
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 404 Not found, or it belongs to another owner
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: '409 Conflict: the time slot is taken, the email is already registered, or a visit record already exists'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
