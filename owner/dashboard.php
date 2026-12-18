@@ -21,8 +21,23 @@ $isUpcoming = fn ($a) => $a['appt_date'] >= today() && in_array($a['status'], ['
 $upcoming = array_reverse(array_values(array_filter($appointments, $isUpcoming)));
 $next = $upcoming[0] ?? null;
 
-// Upcoming appointments the clinic cancelled, so the owner sees them and can book again
-$clinicCancelled = array_values(array_filter($appointments, fn ($a) => $a['status'] === 'Cancelled' && $a['cancelled_by'] === 'admin' && $a['appt_date'] >= today()));
+// A cancelled appointment still needs the owner only if its time has not passed
+// and the owner has not booked the same pet and type again after it
+$stillOpen = function ($c) use ($appointments) {
+    if (strtotime($c['appt_date'] . ' ' . $c['slot_time']) <= time()) {
+        return false;
+    }
+    foreach ($appointments as $b) {
+        if ($b['pet_id'] === $c['pet_id'] && $b['appt_type'] === $c['appt_type']
+            && $b['status'] !== 'Cancelled' && (int) $b['appointment_id'] > (int) $c['appointment_id']) {
+            return false;
+        }
+    }
+    return true;
+};
+
+// Appointments the clinic cancelled that the owner has not booked again yet
+$clinicCancelled = array_values(array_filter($appointments, fn ($a) => $a['status'] === 'Cancelled' && $a['cancelled_by'] === 'admin' && $stillOpen($a)));
 
 // Status line for each pet card: next booking, or the latest booking if it was cancelled
 $petStatus = [];
@@ -32,7 +47,7 @@ foreach (array_reverse($appointments) as $a) {
     }
 }
 foreach ($appointments as $a) {
-    if (!isset($petStatus[$a['pet_id']]) && $a['status'] === 'Cancelled' && $a['appt_date'] >= today()) {
+    if (!isset($petStatus[$a['pet_id']]) && $a['status'] === 'Cancelled' && $stillOpen($a)) {
         $petStatus[$a['pet_id']] = ['cancelled', $a];
     }
 }
